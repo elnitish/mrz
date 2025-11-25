@@ -1,0 +1,393 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>MRZ Detection - Frontend Example</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            padding: 20px;
+        }
+
+        .container {
+            max-width: 800px;
+            margin: 0 auto;
+            background: white;
+            border-radius: 20px;
+            box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3);
+            padding: 40px;
+        }
+
+        h1 {
+            color: #333;
+            margin-bottom: 10px;
+            font-size: 2.5em;
+        }
+
+        .subtitle {
+            color: #666;
+            margin-bottom: 30px;
+            font-size: 1.1em;
+        }
+
+        .upload-area {
+            border: 3px dashed #667eea;
+            border-radius: 15px;
+            padding: 40px;
+            text-align: center;
+            margin-bottom: 20px;
+            transition: all 0.3s ease;
+            cursor: pointer;
+            background: #f8f9ff;
+        }
+
+        .upload-area:hover {
+            border-color: #764ba2;
+            background: #f0f2ff;
+        }
+
+        .upload-area.dragover {
+            border-color: #764ba2;
+            background: #e8ebff;
+            transform: scale(1.02);
+        }
+
+        .upload-icon {
+            font-size: 3em;
+            margin-bottom: 10px;
+        }
+
+        #fileInput {
+            display: none;
+        }
+
+        .btn {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            border: none;
+            padding: 12px 30px;
+            border-radius: 25px;
+            font-size: 1em;
+            cursor: pointer;
+            transition: transform 0.2s ease;
+            margin-top: 10px;
+        }
+
+        .btn:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 5px 15px rgba(102, 126, 234, 0.4);
+        }
+
+        .btn:disabled {
+            opacity: 0.6;
+            cursor: not-allowed;
+            transform: none;
+        }
+
+        .preview {
+            margin-top: 20px;
+            text-align: center;
+        }
+
+        .preview img {
+            max-width: 100%;
+            max-height: 300px;
+            border-radius: 10px;
+            box-shadow: 0 5px 15px rgba(0, 0, 0, 0.2);
+        }
+
+        .result {
+            margin-top: 30px;
+            padding: 20px;
+            background: #f8f9ff;
+            border-radius: 10px;
+            display: none;
+        }
+
+        .result.show {
+            display: block;
+        }
+
+        .result h2 {
+            color: #333;
+            margin-bottom: 15px;
+        }
+
+        .result-item {
+            margin: 10px 0;
+            padding: 10px;
+            background: white;
+            border-radius: 5px;
+            border-left: 4px solid #667eea;
+        }
+
+        .result-label {
+            font-weight: bold;
+            color: #667eea;
+            display: inline-block;
+            min-width: 150px;
+        }
+
+        .result-value {
+            color: #333;
+        }
+
+        .error {
+            background: #fee;
+            border-left-color: #f44;
+            color: #c33;
+        }
+
+        .loading {
+            text-align: center;
+            padding: 20px;
+            color: #667eea;
+        }
+
+        .spinner {
+            border: 4px solid #f3f3f3;
+            border-top: 4px solid #667eea;
+            border-radius: 50%;
+            width: 40px;
+            height: 40px;
+            animation: spin 1s linear infinite;
+            margin: 0 auto;
+        }
+
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+
+        .status-badge {
+            display: inline-block;
+            padding: 5px 15px;
+            border-radius: 20px;
+            font-size: 0.9em;
+            font-weight: bold;
+            margin-bottom: 15px;
+        }
+
+        .status-success {
+            background: #d4edda;
+            color: #155724;
+        }
+
+        .status-error {
+            background: #f8d7da;
+            color: #721c24;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>🛂 MRZ Detection</h1>
+        <p class="subtitle">Upload a passport or ID document image to extract MRZ data</p>
+
+        <div class="upload-area" id="uploadArea">
+            <div class="upload-icon">📤</div>
+            <p><strong>Click to upload</strong> or drag and drop</p>
+            <p style="color: #999; font-size: 0.9em; margin-top: 5px;">Supports: JPEG, PNG, GIF, BMP, WebP (Max 10MB)</p>
+            <input type="file" id="fileInput" accept="image/*">
+        </div>
+
+        <div class="preview" id="preview"></div>
+
+        <div class="loading" id="loading" style="display: none;">
+            <div class="spinner"></div>
+            <p>Processing image...</p>
+        </div>
+
+        <div class="result" id="result">
+            <h2>Extracted Details</h2>
+            <div id="resultContent"></div>
+        </div>
+    </div>
+
+    <script>
+        const uploadArea = document.getElementById('uploadArea');
+        const fileInput = document.getElementById('fileInput');
+        const preview = document.getElementById('preview');
+        const loading = document.getElementById('loading');
+        const result = document.getElementById('result');
+        const resultContent = document.getElementById('resultContent');
+
+        const API_URL = 'http://localhost:3000';
+
+        // Click to upload
+        uploadArea.addEventListener('click', () => {
+            fileInput.click();
+        });
+
+        // Drag and drop
+        uploadArea.addEventListener('dragover', (e) => {
+            e.preventDefault();
+            uploadArea.classList.add('dragover');
+        });
+
+        uploadArea.addEventListener('dragleave', () => {
+            uploadArea.classList.remove('dragover');
+        });
+
+        uploadArea.addEventListener('drop', (e) => {
+            e.preventDefault();
+            uploadArea.classList.remove('dragover');
+            const files = e.dataTransfer.files;
+            if (files.length > 0) {
+                handleFile(files[0]);
+            }
+        });
+
+        fileInput.addEventListener('change', (e) => {
+            if (e.target.files.length > 0) {
+                handleFile(e.target.files[0]);
+            }
+        });
+
+        function handleFile(file) {
+            // Validate file type
+            if (!file.type.startsWith('image/')) {
+                showError('Please select an image file');
+                return;
+            }
+
+            // Validate file size (10MB)
+            if (file.size > 10 * 1024 * 1024) {
+                showError('File size must be less than 10MB');
+                return;
+            }
+
+            // Show preview
+            const reader = new FileReader();
+            reader.onload = (e) => {
+                preview.innerHTML = `<img src="${e.target.result}" alt="Preview">`;
+            };
+            reader.readAsDataURL(file);
+
+            // Process the image
+            processImage(file);
+        }
+
+        async function processImage(file) {
+            loading.style.display = 'block';
+            result.classList.remove('show');
+            resultContent.innerHTML = '';
+
+            const formData = new FormData();
+            formData.append('image', file);
+
+            try {
+                const response = await fetch(`${API_URL}/api/mrz/process?include_checkdigit=true`, {
+                    method: 'POST',
+                    body: formData
+                });
+
+                const data = await response.json();
+                loading.style.display = 'none';
+
+                if (data.status === 'SUCCESS' || data.status === 'FAILURE') {
+                    displayResult(data);
+                } else {
+                    showError(data.status_message || 'Failed to process image');
+                }
+            } catch (error) {
+                loading.style.display = 'none';
+                showError(`Error: ${error.message}`);
+            }
+        }
+
+        function displayResult(data) {
+            resultContent.innerHTML = '';
+
+            // Status badge
+            const statusClass = data.status === 'SUCCESS' ? 'status-success' : 'status-error';
+            const statusText = data.status === 'SUCCESS' ? '✓ Success' : '✗ Failed';
+            resultContent.innerHTML += `<div class="status-badge ${statusClass}">${statusText}</div>`;
+
+            // Show warnings/notes if present
+            if (data.warnings && data.warnings.length > 0) {
+                const warningsHtml = data.warnings.map(w => 
+                    `<div class="result-item" style="background: #fff3cd; border-left-color: #ffc107; margin-bottom: 10px;">
+                        <strong>⚠️ Note:</strong> ${w}
+                    </div>`
+                ).join('');
+                resultContent.innerHTML += warningsHtml;
+            } else if (data.note) {
+                resultContent.innerHTML += `
+                    <div class="result-item" style="background: #fff3cd; border-left-color: #ffc107; margin-bottom: 10px;">
+                        <strong>⚠️ Note:</strong> ${data.note}
+                    </div>
+                `;
+            }
+
+            if (data.status === 'SUCCESS') {
+                // Display all fields
+                const fields = [
+                    { label: 'MRZ Type', key: 'mrz_type' },
+                    { label: 'Document Code', key: 'document_code' },
+                    { label: 'Issuer Code', key: 'issuer_code' },
+                    { label: 'Surname', key: 'surname' },
+                    { label: 'Given Name', key: 'given_name' },
+                    { label: 'Document Number', key: 'document_number' },
+                    { label: 'Nationality', key: 'nationality_code' },
+                    { label: 'Date of Birth', key: 'birth_date' },
+                    { label: 'Sex', key: 'sex' },
+                    { label: 'Expiry Date', key: 'expiry_date' },
+                    { label: 'Optional Data', key: 'optional_data' }
+                ];
+
+                fields.forEach(field => {
+                    if (data[field.key]) {
+                        resultContent.innerHTML += `
+                            <div class="result-item">
+                                <span class="result-label">${field.label}:</span>
+                                <span class="result-value">${data[field.key]}</span>
+                            </div>
+                        `;
+                    }
+                });
+
+                // Show MRZ text
+                if (data.mrz_text) {
+                    resultContent.innerHTML += `
+                        <div class="result-item" style="margin-top: 20px;">
+                            <div class="result-label">MRZ Text:</div>
+                            <div class="result-value" style="font-family: monospace; white-space: pre-wrap; margin-top: 5px;">${data.mrz_text}</div>
+                        </div>
+                    `;
+                }
+            } else {
+                // Show error message
+                resultContent.innerHTML += `
+                    <div class="result-item error">
+                        <strong>Error:</strong> ${data.status_message || 'Unknown error'}
+                    </div>
+                `;
+            }
+
+            result.classList.add('show');
+        }
+
+        function showError(message) {
+            loading.style.display = 'none';
+            resultContent.innerHTML = `
+                <div class="status-badge status-error">✗ Error</div>
+                <div class="result-item error">
+                    <strong>Error:</strong> ${message}
+                </div>
+            `;
+            result.classList.add('show');
+        }
+    </script>
+</body>
+</html>
+

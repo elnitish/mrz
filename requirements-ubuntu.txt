@@ -1,0 +1,12 @@
+# Python dependencies for Ubuntu server
+# Install with: pip install -r requirements-ubuntu.txt
+
+# Core dependencies
+opencv-python>=4.9.0.80
+pytesseract>=0.3.10
+numpy>=1.21.0
+Pillow>=9.0.0
+
+# Optional but recommended
+python-dateutil>=2.8.0
+
